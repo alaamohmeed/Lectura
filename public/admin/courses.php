@@ -25,14 +25,27 @@ if (is_post()) {
         $code = trim($_POST['code'] ?? '');
         $instructor = trim($_POST['instructor'] ?? '');
         $color = trim($_POST['color'] ?? '');
+        $hasPractical = !empty($_POST['has_practical']) ? 1 : 0;
         $assistantIds = array_values(array_intersect(
             array_map('intval', (array)($_POST['assistants'] ?? [])),
             $validAssistantIds
         ));
-        $lecturerIds = array_values(array_intersect(
-            array_map('intval', (array)($_POST['lecturers'] ?? [])),
-            $validLecturerIds
-        ));
+
+        // Lecturers are submitted per track; accept the legacy flat list too.
+        $lecturerInput = $_POST['lecturers'] ?? [];
+        $theoryLecturerIds = [];
+        $practiceLecturerIds = [];
+        if (is_array($lecturerInput) && (isset($lecturerInput['theory']) || isset($lecturerInput['practice']))) {
+            $theoryLecturerIds = array_map('intval', (array)($lecturerInput['theory'] ?? []));
+            $practiceLecturerIds = array_map('intval', (array)($lecturerInput['practice'] ?? []));
+        } else {
+            $theoryLecturerIds = array_map('intval', (array)$lecturerInput);
+        }
+        $theoryLecturerIds = array_values(array_unique(array_intersect($theoryLecturerIds, $validLecturerIds)));
+        $practiceLecturerIds = array_values(array_unique(array_intersect($practiceLecturerIds, $validLecturerIds)));
+        if (!$hasPractical) {
+            $practiceLecturerIds = [];
+        }
 
         if (!db_select_one('SELECT id FROM terms WHERE id = ?', [$termId])) {
             $errors[] = t('term.no_terms');
@@ -53,6 +66,7 @@ if (is_post()) {
                 'code' => $code !== '' ? $code : null,
                 'instructor' => $instructor !== '' ? $instructor : null,
                 'color' => $color !== '' ? $color : null,
+                'has_practical' => $hasPractical,
             ];
 
             if ($action === 'create') {
@@ -65,14 +79,24 @@ if (is_post()) {
                 $msg = t('course.updated');
             }
 
-            // Sync lecturer assignments (these control upload scope).
+            // Sync lecturer assignments per track (these control upload scope).
             db_delete('course_lecturers', 'course_id = ?', [$courseId]);
-            foreach ($lecturerIds as $lid) {
-                if ($lid > 0) {
-                    try {
-                        db_insert('course_lecturers', ['user_id' => $lid, 'course_id' => $courseId]);
-                    } catch (Throwable $e) {
-                        // ignore duplicates
+            $assignments = [
+                'theory' => $theoryLecturerIds,
+                'practice' => $practiceLecturerIds,
+            ];
+            foreach ($assignments as $track => $userIds) {
+                foreach ($userIds as $lid) {
+                    if ($lid > 0) {
+                        try {
+                            db_insert('course_lecturers', [
+                                'user_id' => $lid,
+                                'course_id' => $courseId,
+                                'track' => $track,
+                            ]);
+                        } catch (Throwable $e) {
+                            // ignore duplicates
+                        }
                     }
                 }
             }
@@ -110,7 +134,8 @@ if (is_post()) {
 $courses = db_select(
     'SELECT c.*, t.name AS term_name, t.is_current,
             (SELECT COUNT(*) FROM items i WHERE i.course_id = c.id) AS item_count,
-            (SELECT GROUP_CONCAT(u.name SEPARATOR ", ") FROM course_lecturers cl JOIN users u ON u.id = cl.user_id WHERE cl.course_id = c.id) AS lecturer_names,
+            (SELECT GROUP_CONCAT(u.name SEPARATOR ", ") FROM course_lecturers cl JOIN users u ON u.id = cl.user_id WHERE cl.course_id = c.id AND cl.track = "theory") AS theory_lecturer_names,
+            (SELECT GROUP_CONCAT(u.name SEPARATOR ", ") FROM course_lecturers cl JOIN users u ON u.id = cl.user_id WHERE cl.course_id = c.id AND cl.track = "practice") AS practice_lecturer_names,
             (SELECT GROUP_CONCAT(u.name SEPARATOR ", ") FROM course_assistants ca JOIN users u ON u.id = ca.user_id WHERE ca.course_id = c.id) AS assistant_names
      FROM courses c JOIN terms t ON t.id = c.term_id
      ORDER BY t.is_current DESC, t.created_at DESC, c.name'
@@ -122,10 +147,11 @@ foreach (db_select('SELECT * FROM course_assistants') as $ca) {
     $assistantsByCourse[(int)$ca['course_id']][] = (int)$ca['user_id'];
 }
 
-// Map lecturers per course for edit modals
+// Map lecturers per course and track for edit modals
 $lecturersByCourse = [];
 foreach (db_select('SELECT * FROM course_lecturers') as $cl) {
-    $lecturersByCourse[(int)$cl['course_id']][] = (int)$cl['user_id'];
+    $track = $cl['track'] ?? 'theory';
+    $lecturersByCourse[(int)$cl['course_id']][$track][] = (int)$cl['user_id'];
 }
 
 $pageTitle = t('nav.courses') . ' — ' . t('app.name');
@@ -168,15 +194,21 @@ require __DIR__ . '/../../src/layout/header.php';
                             </thead>
                             <tbody>
                                 <?php foreach ($courses as $c): ?>
+                                    <?php $courseHasPractical = course_has_practical($c); ?>
                                     <tr>
                                         <td data-label="<?= ea(t('course.name')) ?>">
                                             <div class="d-flex align-items-center gap-2">
-                                                <span class="course-card-icon" style="width:32px;height:32px;font-size:16px;--course-color:<?= ea($c['color'] ?: '#12355B') ?>" aria-hidden="true">
+                                                <span class="course-card-icon" style="width:32px;height:32px;font-size:16px;--course-color:<?= ea($c['color'] ?: '#1F6AA5') ?>" aria-hidden="true">
                                                     <i class="bi bi-journal-bookmark-fill"></i>
                                                 </span>
                                                 <div class="min-w-0">
                                                     <strong class="lc-wrap d-block"><?= e($c['name']) ?></strong>
-                                                    <?php if ($c['code']): ?><span class="course-card-code"><?= e($c['code']) ?></span><?php endif; ?>
+                                                    <div class="d-flex flex-wrap align-items-center gap-1">
+                                                        <?php if ($c['code']): ?><span class="course-card-code"><?= e($c['code']) ?></span><?php endif; ?>
+                                                        <?php if (course_has_practical($c)): ?>
+                                                            <span class="badge-type badge-practice"><i class="bi bi-laptop" aria-hidden="true"></i> <?= e(t('course.practical_badge')) ?></span>
+                                                        <?php endif; ?>
+                                                    </div>
                                                 </div>
                                             </div>
                                         </td>
@@ -189,13 +221,16 @@ require __DIR__ . '/../../src/layout/header.php';
                                         <td data-label="<?= ea(t('course.instructor')) ?>"><?= e($c['instructor'] ?: '—') ?></td>
                                         <td data-label="<?= ea(t('admin.stats.items')) ?>"><?= (int)$c['item_count'] ?></td>
                                         <td data-label="<?= ea(t('course.staff')) ?>" class="small">
-                                            <?php if ($c['lecturer_names']): ?>
-                                                <div><span class="text-muted"><?= e(t('role.lecturer')) ?>:</span> <?= e($c['lecturer_names']) ?></div>
+                                            <?php if ($c['theory_lecturer_names']): ?>
+                                                <div><?php if ($courseHasPractical): ?><span class="text-muted"><?= e(t('item.track.theory')) ?>:</span> <?php endif; ?><?= e($c['theory_lecturer_names']) ?></div>
+                                            <?php endif; ?>
+                                            <?php if ($courseHasPractical && $c['practice_lecturer_names']): ?>
+                                                <div><span class="text-muted"><?= e(t('item.track.practice')) ?>:</span> <?= e($c['practice_lecturer_names']) ?></div>
                                             <?php endif; ?>
                                             <?php if ($c['assistant_names']): ?>
                                                 <div><span class="text-muted"><?= e(t('role.assistant')) ?>:</span> <?= e($c['assistant_names']) ?></div>
                                             <?php endif; ?>
-                                            <?php if (!$c['lecturer_names'] && !$c['assistant_names']): ?>—<?php endif; ?>
+                                            <?php if (!$c['theory_lecturer_names'] && !($courseHasPractical && $c['practice_lecturer_names']) && !$c['assistant_names']): ?>—<?php endif; ?>
                                         </td>
                                         <td data-label="">
                                             <div class="d-flex flex-wrap justify-content-end gap-1">
@@ -234,7 +269,9 @@ require __DIR__ . '/../../src/layout/header.php';
 // Shared form fields for create/edit
 $renderCourseFields = function (array $course = [], int $idSuffix = 0) use ($terms, $assistants, $assistantsByCourse, $lecturers, $lecturersByCourse) {
     $assigned = $idSuffix ? ($assistantsByCourse[$idSuffix] ?? []) : [];
-    $assignedLecturers = $idSuffix ? ($lecturersByCourse[$idSuffix] ?? []) : [];
+    $assignedTheory = $idSuffix ? ($lecturersByCourse[$idSuffix]['theory'] ?? []) : [];
+    $assignedPractice = $idSuffix ? ($lecturersByCourse[$idSuffix]['practice'] ?? []) : [];
+    $hasPractical = !empty($course['has_practical']);
     ?>
     <div class="row g-3">
         <div class="col-12">
@@ -260,7 +297,7 @@ $renderCourseFields = function (array $course = [], int $idSuffix = 0) use ($ter
         <div class="col-6">
             <label class="form-label" for="color_<?= $idSuffix ?>"><?= e(t('course.color')) ?></label>
             <input type="color" class="form-control form-control-color w-100" id="color_<?= $idSuffix ?>" name="color"
-                   value="<?= ea($course['color'] ?? '#12355B') ?>">
+                   value="<?= ea($course['color'] ?? '#1F6AA5') ?>">
         </div>
         <div class="col-12">
             <label class="form-label" for="instructor_<?= $idSuffix ?>"><?= e(t('course.instructor')) ?></label>
@@ -268,21 +305,60 @@ $renderCourseFields = function (array $course = [], int $idSuffix = 0) use ($ter
                    value="<?= ea($course['instructor'] ?? '') ?>">
         </div>
         <div class="col-12">
-            <label class="form-label d-block"><?= e(t('role.lecturer')) ?></label>
+            <div class="form-check form-switch">
+                <input class="form-check-input" type="checkbox" role="switch"
+                       id="has_practical_<?= $idSuffix ?>" name="has_practical" value="1"
+                       data-has-practical <?= $hasPractical ? 'checked' : '' ?>>
+                <label class="form-check-label fw-semibold" for="has_practical_<?= $idSuffix ?>">
+                    <?= e(t('course.has_practical')) ?>
+                </label>
+            </div>
+            <div class="form-text"><?= e(t('course.has_practical_help')) ?></div>
+        </div>
+        <div class="col-12">
+            <label class="form-label d-block"
+                   data-theory-lecturers-label
+                   data-label-single="<?= ea(t('course.lecturers')) ?>"
+                   data-label-track="<?= ea(t('course.theory_lecturers')) ?>">
+                <?= e($hasPractical ? t('course.theory_lecturers') : t('course.lecturers')) ?>
+            </label>
             <?php if ($lecturers): ?>
                 <div class="d-flex flex-column gap-1">
                     <?php foreach ($lecturers as $l): ?>
                         <div class="form-check">
-                            <input class="form-check-input" type="checkbox" name="lecturers[]"
-                                   id="lecturer_<?= $idSuffix ?>_<?= (int)$l['id'] ?>" value="<?= (int)$l['id'] ?>"
-                                   <?= in_array((int)$l['id'], $assignedLecturers, true) ? 'checked' : '' ?>>
-                            <label class="form-check-label" for="lecturer_<?= $idSuffix ?>_<?= (int)$l['id'] ?>">
+                            <input class="form-check-input" type="checkbox" name="lecturers[theory][]"
+                                   id="lecturer_theory_<?= $idSuffix ?>_<?= (int)$l['id'] ?>" value="<?= (int)$l['id'] ?>"
+                                   <?= in_array((int)$l['id'], $assignedTheory, true) ? 'checked' : '' ?>>
+                            <label class="form-check-label" for="lecturer_theory_<?= $idSuffix ?>_<?= (int)$l['id'] ?>">
                                 <?= e($l['name']) ?>
                             </label>
                         </div>
                     <?php endforeach; ?>
                 </div>
                 <div class="form-text"><?= e(t('course.lecturers_help')) ?></div>
+            <?php else: ?>
+                <div class="form-text">
+                    <?= e(t('course.no_lecturers')) ?>
+                    <a href="<?= base_url('admin/invites.php') ?>"><?= e(t('nav.invites')) ?></a>
+                </div>
+            <?php endif; ?>
+        </div>
+        <div class="col-12<?= $hasPractical ? '' : ' d-none' ?>" data-practice-block>
+            <label class="form-label d-block"><?= e(t('course.practice_lecturers')) ?></label>
+            <?php if ($lecturers): ?>
+                <div class="d-flex flex-column gap-1">
+                    <?php foreach ($lecturers as $l): ?>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="lecturers[practice][]"
+                                   id="lecturer_practice_<?= $idSuffix ?>_<?= (int)$l['id'] ?>" value="<?= (int)$l['id'] ?>"
+                                   <?= in_array((int)$l['id'], $assignedPractice, true) ? 'checked' : '' ?>>
+                            <label class="form-check-label" for="lecturer_practice_<?= $idSuffix ?>_<?= (int)$l['id'] ?>">
+                                <?= e($l['name']) ?>
+                            </label>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+                <div class="form-text"><?= e(t('course.practice_lecturers_help')) ?></div>
             <?php else: ?>
                 <div class="form-text">
                     <?= e(t('course.no_lecturers')) ?>
@@ -316,7 +392,7 @@ $renderCourseFields = function (array $course = [], int $idSuffix = 0) use ($ter
 <!-- Create course modal -->
 <div class="modal fade" id="createCourseModal" tabindex="-1" aria-labelledby="createCourseLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-        <form class="modal-content" method="post" action="<?= base_url('admin/courses.php') ?>">
+        <form class="modal-content" method="post" action="<?= base_url('admin/courses.php') ?>" data-course-form>
             <?= csrf_field() ?>
             <input type="hidden" name="action" value="create">
             <div class="modal-header">
@@ -336,7 +412,7 @@ $renderCourseFields = function (array $course = [], int $idSuffix = 0) use ($ter
 <?php foreach ($courses as $c): ?>
     <div class="modal fade" id="editCourse<?= (int)$c['id'] ?>" tabindex="-1" aria-labelledby="editCourseLabel<?= (int)$c['id'] ?>" aria-hidden="true">
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-            <form class="modal-content" method="post" action="<?= base_url('admin/courses.php') ?>">
+            <form class="modal-content" method="post" action="<?= base_url('admin/courses.php') ?>" data-course-form>
                 <?= csrf_field() ?>
                 <input type="hidden" name="action" value="update">
                 <input type="hidden" name="id" value="<?= (int)$c['id'] ?>">
@@ -354,4 +430,6 @@ $renderCourseFields = function (array $course = [], int $idSuffix = 0) use ($ter
     </div>
 <?php endforeach; ?>
 
-<?php require __DIR__ . '/../../src/layout/footer.php'; ?>
+<?php
+$extraJs = '<script src="' . e(asset_url('js/course-form.js')) . '"></script>';
+require __DIR__ . '/../../src/layout/footer.php'; ?>

@@ -10,7 +10,7 @@ $itemId = (int)($_GET['id'] ?? 0);
 
 $item = db_select_one(
     'SELECT i.*, c.name AS course_name, c.code AS course_code, c.instructor, c.color AS course_color,
-            c.term_id, t.name AS term_name, t.is_current,
+            c.has_practical, c.term_id, t.name AS term_name, t.is_current,
             u.name AS uploader_name
      FROM items i
      JOIN courses c ON c.id = i.course_id
@@ -30,15 +30,29 @@ if (!$item) {
     exit;
 }
 
+// Practice materials are hidden while a course has no practical component.
+if (!course_has_practical($item) && ($item['track'] ?? 'theory') === 'practice') {
+    http_response_code(404);
+    require __DIR__ . '/../src/layout/header.php';
+    echo '<div class="lc-card my-4">';
+    lc_empty_state(t('errors.404.title'), t('errors.404.message'), 'bi-file-earmark-x', base_url('index.php'), t('common.back_home'));
+    echo '</div>';
+    require __DIR__ . '/../src/layout/footer.php';
+    exit;
+}
+
 $files = db_select('SELECT * FROM files WHERE item_id = ? ORDER BY created_at', [$itemId]);
-$isUploader = $user && can('upload', (int)$item['course_id']);
-$canShare = $isUploader;
+$canManageItem = $user && can('upload', (int)$item['course_id'], $item['track'] ?? 'theory');
+$canShare = $canManageItem;
 
 $type = $item['type'];
+$track = $item['track'] ?? 'theory';
+$showTrack = course_has_practical($item);
+$courseUrl = base_url('course.php?id=' . (int)$item['course_id']) . ($showTrack ? '&track=' . eu($track) : '');
 $badge = item_type_badge($type);
 $icon = item_type_icon($type);
 $deadline = notify_get_deadline_status($item['due_at']);
-$shareMsg = $canShare ? generate_item_share_message($item, ['name' => $item['course_name']]) : '';
+$shareMsg = $canShare ? generate_item_share_message($item, ['name' => $item['course_name'], 'has_practical' => $item['has_practical']]) : '';
 
 $pageTitle = $item['title'] . ' — ' . t('app.name');
 $livePage = 'item';
@@ -46,12 +60,18 @@ $livePage = 'item';
 require __DIR__ . '/../src/layout/header.php';
 ?>
 
-<div style="--course-color: <?= ea($item['course_color'] ?: '#12355B') ?>">
-    <?php lc_breadcrumb([
+<div style="--course-color: <?= ea($item['course_color'] ?: '#1F6AA5') ?>">
+    <?php
+    $itemCrumbs = [
         ['label' => t('nav.home'), 'url' => base_url('index.php')],
-        ['label' => $item['course_name'], 'url' => base_url('course.php?id=' . (int)$item['course_id'])],
-        ['label' => $item['title']],
-    ]); ?>
+        ['label' => $item['course_name'], 'url' => $courseUrl],
+    ];
+    if ($showTrack) {
+        $itemCrumbs[] = ['label' => item_track_label($track), 'url' => $courseUrl];
+    }
+    $itemCrumbs[] = ['label' => $item['title']];
+    lc_breadcrumb($itemCrumbs);
+    ?>
 
     <div class="row g-4">
         <!-- Main item -->
@@ -63,6 +83,12 @@ require __DIR__ . '/../src/layout/header.php';
                             <i class="bi <?= e($icon) ?>" aria-hidden="true"></i>
                             <?= e(item_type_label($type)) ?>
                         </span>
+                        <?php if ($showTrack): ?>
+                            <span class="badge-type <?= e(item_track_badge($track)) ?>">
+                                <i class="bi <?= e(item_track_icon($track)) ?>" aria-hidden="true"></i>
+                                <?= e(item_track_label($track)) ?>
+                            </span>
+                        <?php endif; ?>
                         <?php if ($item['is_current']): ?>
                             <span class="badge-soft-muted badge-type"><?= e($item['term_name']) ?></span>
                         <?php endif; ?>
@@ -153,7 +179,7 @@ require __DIR__ . '/../src/layout/header.php';
                     <div class="d-flex align-items-center gap-3 mb-3">
                         <span class="course-card-icon" aria-hidden="true"><i class="bi bi-journal-bookmark-fill"></i></span>
                         <div class="min-w-0">
-                            <a href="<?= ea(base_url('course.php?id=' . (int)$item['course_id'])) ?>" class="fw-bold lc-wrap d-block" style="color: var(--lc-text)">
+                            <a href="<?= ea($courseUrl) ?>" class="fw-bold lc-wrap d-block" style="color: var(--lc-text)">
                                 <?= e($item['course_name']) ?>
                             </a>
                             <?php if (!empty($item['course_code'])): ?>
@@ -166,13 +192,13 @@ require __DIR__ . '/../src/layout/header.php';
                     <?php endif; ?>
                     <p class="item-meta mb-0"><i class="bi bi-calendar-range" aria-hidden="true"></i> <?= e($item['term_name']) ?></p>
 
-                    <?php if ($isUploader): ?>
+                    <?php if ($canManageItem): ?>
                         <hr>
                         <div class="d-flex flex-column gap-2">
                             <a href="<?= ea(base_url('admin/edit_item.php?id=' . (int)$item['id'])) ?>" class="btn btn-outline-primary btn-sm">
                                 <i class="bi bi-pencil" aria-hidden="true"></i> <?= e(t('item.edit')) ?>
                             </a>
-                            <a href="<?= ea(base_url('admin/upload.php?course_id=' . (int)$item['course_id'])) ?>" class="btn btn-ghost btn-sm">
+                            <a href="<?= ea(base_url('admin/upload.php?course_id=' . (int)$item['course_id']) . ($showTrack ? '&track=' . eu($track) : '')) ?>" class="btn btn-ghost btn-sm">
                                 <i class="bi bi-plus-lg" aria-hidden="true"></i> <?= e(t('item.create')) ?>
                             </a>
                         </div>

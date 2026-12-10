@@ -34,7 +34,7 @@ if (!function_exists('lc_course_card')) {
      */
     function lc_course_card(array $course, array $counts = [], bool $compact = false): void
     {
-        $color = $course['color'] ?: '#12355B';
+        $color = $course['color'] ?: '#1F6AA5';
         $total = array_sum($counts);
         $url = base_url('course.php?id=' . (int)$course['id']);
 
@@ -87,13 +87,14 @@ if (!function_exists('lc_item_card')) {
     function lc_item_card(array $item, array $files = [], bool $showCourse = false): void
     {
         $type = $item['type'];
+        $track = $item['track'] ?? 'theory';
         $badge = item_type_badge($type);
         $icon = item_type_icon($type);
         $itemUrl = base_url('item.php?id=' . (int)$item['id']);
         $deadline = notify_get_deadline_status($item['due_at'] ?? null);
         ?>
         <article class="lc-card item-card" data-item-card
-                 data-type="<?= ea($type) ?>" data-title="<?= ea($item['title']) ?>">
+                 data-type="<?= ea($type) ?>" data-track="<?= ea($track) ?>" data-title="<?= ea($item['title']) ?>">
             <div class="lc-card-body">
                 <div class="d-flex gap-3">
                     <span class="item-type-icon <?= e($badge) ?>" aria-hidden="true">
@@ -105,6 +106,12 @@ if (!function_exists('lc_item_card')) {
                                 <i class="bi <?= e($icon) ?>" aria-hidden="true"></i>
                                 <?= e(item_type_label($type)) ?>
                             </span>
+                            <?php if (!empty($item['has_practical'])): ?>
+                                <span class="badge-type <?= e(item_track_badge($track)) ?>">
+                                    <i class="bi <?= e(item_track_icon($track)) ?>" aria-hidden="true"></i>
+                                    <?= e(item_track_label($track)) ?>
+                                </span>
+                            <?php endif; ?>
                             <?php if ($showCourse): ?>
                                 <span class="badge-soft-muted badge-type"><?= e($item['course_name'] ?? '') ?></span>
                             <?php endif; ?>

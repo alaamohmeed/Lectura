@@ -73,6 +73,11 @@ $bodyClass = 'auth-page';
     <link rel="preload" href="<?= e(asset_url('fonts/inter/latin-400.woff2')) ?>" as="font" type="font/woff2" crossorigin>
     <link href="<?= e(asset_url('css/lectura.css')) ?>" rel="stylesheet">
     <link rel="icon" type="image/svg+xml" href="<?= e(asset_url('img/favicon.svg')) ?>">
+    <link rel="apple-touch-icon" href="<?= e(asset_url('img/apple-touch-icon.png')) ?>">
+    <link rel="manifest" href="<?= e(base_url('manifest.webmanifest')) ?>">
+    <meta name="theme-color" content="#1F6AA5">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
 </head>
 <body>
     <!-- Corner controls -->
@@ -97,12 +102,13 @@ $bodyClass = 'auth-page';
     <div class="auth-wrap">
         <div class="auth-card">
             <div class="auth-logo mb-2">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
-                    <path d="M4 12.5A2.5 2.5 0 0 1 6.5 10H20"/>
-                    <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20"/>
-                </svg>
-                <span>Lectura</span>
+                <span class="auth-logo-mark" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+                        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+                    </svg>
+                </span>
+                <span class="auth-logo-text">Lectura</span>
             </div>
             <p class="auth-tagline mb-4"><?= e(t('app.tagline')) ?></p>
 
@@ -154,5 +160,14 @@ $bodyClass = 'auth-page';
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <?php require __DIR__ . '/../src/layout/client-config.php'; ?>
     <script src="<?= e(asset_url('js/app.js')) ?>"></script>
+
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    var base = '<?= e(rtrim(base_url(), "/")) ?>';
+    navigator.serviceWorker.register(base + '/sw.js', { scope: base + '/' }).catch(function () {});
+  });
+}
+</script>
 </body>
 </html>

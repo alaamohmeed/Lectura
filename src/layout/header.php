@@ -31,8 +31,13 @@ $adminPage = isset($_SERVER['SCRIPT_NAME']) && str_contains($_SERVER['SCRIPT_NAM
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="<?= ea($pageDescription) ?>">
-    <meta name="theme-color" content="#12355B" media="(prefers-color-scheme: light)">
-    <meta name="theme-color" content="#071827" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#1F6AA5" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#0A1624" media="(prefers-color-scheme: dark)">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Lectura">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="application-name" content="Lectura">
     <meta name="csrf-token" content="<?= ea(csrf_token()) ?>">
     <meta name="lc-auth" content="<?= $user ? '1' : '0' ?>">
     <?php if ($livePage !== ''): ?>
@@ -55,9 +60,10 @@ $adminPage = isset($_SERVER['SCRIPT_NAME']) && str_contains($_SERVER['SCRIPT_NAM
     <!-- Lectura Design System -->
     <link href="<?= e(asset_url('css/lectura.css')) ?>" rel="stylesheet">
 
-    <!-- Favicon -->
+    <!-- Favicon / PWA -->
     <link rel="icon" type="image/svg+xml" href="<?= e($favicon) ?>">
-    <link rel="apple-touch-icon" href="<?= e($favicon) ?>">
+    <link rel="apple-touch-icon" href="<?= e(asset_url('img/apple-touch-icon.png')) ?>">
+    <link rel="manifest" href="<?= e(base_url('manifest.webmanifest')) ?>">
 
     <!-- Theme initialization (runs before paint to avoid flash) -->
     <script>
@@ -83,16 +89,14 @@ $adminPage = isset($_SERVER['SCRIPT_NAME']) && str_contains($_SERVER['SCRIPT_NAM
         <div class="container-fluid px-3 px-md-4">
             <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
                 <!-- Logo -->
-                <a href="<?= base_url('index.php') ?>" class="topbar-brand d-flex align-items-center gap-2 text-decoration-none" aria-label="<?= ea(t('app.name')) ?>">
-                    <svg class="topbar-logo-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" stroke="currentColor"/>
-                        <path d="M6.5 17H20" stroke="currentColor"/>
-                        <path d="M4 12.5A2.5 2.5 0 0 1 6.5 10H20" stroke="currentColor"/>
-                        <path d="M6.5 10H20" stroke="currentColor"/>
-                        <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20" stroke="currentColor"/>
-                        <path d="M6.5 3H20" stroke="currentColor"/>
-                    </svg>
-                    <span class="topbar-logo-text fw-bold fs-5">Lectura</span>
+                <a href="<?= base_url('index.php') ?>" class="topbar-brand d-flex align-items-center text-decoration-none" aria-label="<?= ea(t('app.name')) ?>">
+                    <span class="topbar-logo-mark" aria-hidden="true">
+                        <svg class="topbar-logo-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+                            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+                        </svg>
+                    </span>
+                    <span class="topbar-logo-text fw-bold">Lectura</span>
                 </a>
 
                 <!-- Desktop Navigation -->

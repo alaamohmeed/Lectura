@@ -79,12 +79,13 @@ $pageTitle = 'Setup — Lectura';
 <div class="auth-wrap">
     <div class="auth-card">
         <div class="auth-logo mb-3">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
-                <path d="M4 12.5A2.5 2.5 0 0 1 6.5 10H20"/>
-                <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20"/>
-            </svg>
-            <span>Lectura</span>
+            <span class="auth-logo-mark" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/>
+                    <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+                </svg>
+            </span>
+            <span class="auth-logo-text">Lectura</span>
         </div>
 
         <?php if ($done): ?>

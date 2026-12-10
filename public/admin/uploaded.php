@@ -9,7 +9,7 @@ $user = auth_require_uploader();
 $itemId = (int)($_GET['id'] ?? 0);
 
 $item = db_select_one(
-    'SELECT i.*, c.name AS course_name, c.code AS course_code, c.color AS course_color
+    'SELECT i.*, c.name AS course_name, c.code AS course_code, c.color AS course_color, c.has_practical
      FROM items i JOIN courses c ON c.id = i.course_id
      WHERE i.id = ?',
     [$itemId]
@@ -27,7 +27,7 @@ if (!$item) {
 }
 
 // Staff may view the success page for items they can manage.
-if (!can('upload', (int)$item['course_id'])) {
+if (!can('upload', (int)$item['course_id'], $item['track'] ?? 'theory')) {
     http_response_code(403);
     exit(t('auth.forbidden'));
 }
@@ -37,7 +37,10 @@ $sent = (int)($_GET['sent'] ?? 0);
 $failed = (int)($_GET['failed'] ?? 0);
 $groupUrl = whatsapp_group_url();
 
-$shareMsg = generate_item_share_message($item, ['name' => $item['course_name']]);
+$shareMsg = generate_item_share_message($item, [
+    'name' => $item['course_name'],
+    'has_practical' => $item['has_practical'] ?? 0,
+]);
 $itemUrl = base_url('item.php?id=' . (int)$item['id']);
 
 $pageTitle = t('upload.success') . ' — ' . t('app.name');
@@ -58,6 +61,12 @@ require __DIR__ . '/../../src/layout/header.php';
                             <i class="bi <?= e(item_type_icon($item['type'])) ?>" aria-hidden="true"></i>
                             <?= e(item_type_label($item['type'])) ?>
                         </span>
+                        <?php if (course_has_practical($item)): ?>
+                            <span class="badge-type <?= e(item_track_badge($item['track'] ?? 'theory')) ?>">
+                                <i class="bi <?= e(item_track_icon($item['track'] ?? 'theory')) ?>" aria-hidden="true"></i>
+                                <?= e(item_track_label($item['track'] ?? 'theory')) ?>
+                            </span>
+                        <?php endif; ?>
                         <span class="badge-soft-muted badge-type"><?= count($files) ?> <?= e(t('item.files')) ?></span>
                     </div>
                     <h2 class="h5 lc-wrap mb-1"><?= e($item['title']) ?></h2>
@@ -106,7 +115,8 @@ require __DIR__ . '/../../src/layout/header.php';
                 <a href="<?= ea($itemUrl) ?>" class="btn btn-outline-primary flex-grow-1">
                     <i class="bi bi-eye" aria-hidden="true"></i> <?= e(t('share.view_item')) ?>
                 </a>
-                <a href="<?= ea(base_url('admin/upload.php?course_id=' . (int)$item['course_id'])) ?>" class="btn btn-primary flex-grow-1">
+                <a href="<?= ea(base_url('admin/upload.php?course_id=' . (int)$item['course_id']
+                    . (course_has_practical($item) ? '&track=' . eu($item['track'] ?? 'theory') : ''))) ?>" class="btn btn-primary flex-grow-1">
                     <i class="bi bi-plus-lg" aria-hidden="true"></i> <?= e(t('share.upload_another')) ?>
                 </a>
             </div>

@@ -360,6 +360,99 @@ if (!function_exists('item_type_icon')) {
     }
 }
 
+// Valid course material tracks
+if (!function_exists('item_tracks')) {
+    function item_tracks(): array
+    {
+        return ['theory', 'practice'];
+    }
+}
+
+// Validate a course material track
+if (!function_exists('is_valid_item_track')) {
+    function is_valid_item_track(mixed $track): bool
+    {
+        return is_string($track) && in_array($track, item_tracks(), true);
+    }
+}
+
+// Whether a course includes a practical component
+if (!function_exists('course_has_practical')) {
+    function course_has_practical(array $course): bool
+    {
+        return !empty($course['has_practical']);
+    }
+}
+
+// Tracks available for a course (theory-only unless it has a practical component)
+if (!function_exists('course_tracks')) {
+    function course_tracks(array $course): array
+    {
+        return course_has_practical($course) ? item_tracks() : ['theory'];
+    }
+}
+
+// Tracks a lecturer is assigned to for a course
+if (!function_exists('get_lecturer_tracks')) {
+    function get_lecturer_tracks(int $userId, int $courseId): array
+    {
+        $pdo = $GLOBALS['pdo'] ?? null;
+        if (!$pdo) return [];
+
+        $stmt = $pdo->prepare('SELECT track FROM course_lecturers WHERE user_id = ? AND course_id = ? ORDER BY track');
+        $stmt->execute([$userId, $courseId]);
+        return array_values(array_filter($stmt->fetchAll(PDO::FETCH_COLUMN), 'is_valid_item_track'));
+    }
+}
+
+// Tracks a staff user may upload to for a given course
+if (!function_exists('get_course_upload_tracks')) {
+    function get_course_upload_tracks(array $user, array $course): array
+    {
+        if (!is_staff_uploader($user)) return [];
+
+        $tracks = course_tracks($course);
+        if (($user['role'] ?? '') === 'lecturer') {
+            $tracks = array_values(array_intersect(
+                $tracks,
+                get_lecturer_tracks((int)$user['id'], (int)$course['id'])
+            ));
+        }
+
+        return $tracks;
+    }
+}
+
+// Get track badge class
+if (!function_exists('item_track_badge')) {
+    function item_track_badge(string $track): string
+    {
+        return match ($track) {
+            'practice' => 'badge-practice',
+            default => 'badge-theory',
+        };
+    }
+}
+
+// Get track label
+if (!function_exists('item_track_label')) {
+    function item_track_label(string $track, ?string $lang = null): string
+    {
+        return t_lang("item.track.{$track}", [], $lang);
+    }
+}
+
+// Get track icon
+if (!function_exists('item_track_icon')) {
+    function item_track_icon(string $track): string
+    {
+        return match ($track) {
+            'practice' => 'bi-laptop',
+            default => 'bi-book',
+        };
+    }
+}
+
 // Generate a secure random token
 if (!function_exists('generate_token')) {
     function generate_token(int $bytes = 32): string
@@ -454,7 +547,7 @@ if (!function_exists('role_badge_class')) {
 
 // Check if user has permission
 if (!function_exists('can')) {
-    function can(string $permission, ?int $courseId = null): bool
+    function can(string $permission, ?int $courseId = null, ?string $track = null): bool
     {
         $user = $GLOBALS['current_user'] ?? null;
         if (!$user || !$user['is_active']) {
@@ -465,7 +558,7 @@ if (!function_exists('can')) {
             'admin.access' => $user['role'] === 'admin',
             'upload' => is_staff_uploader($user) &&
                         ($user['role'] !== 'lecturer' || $courseId === null ||
-                         is_lecturer_for_course((int)$user['id'], $courseId)),
+                         ($track !== null && is_lecturer_for_course((int)$user['id'], $courseId, $track))),
             'manage_terms' => $user['role'] === 'admin',
             'manage_courses' => $user['role'] === 'admin',
             'manage_users' => $user['role'] === 'admin',
@@ -478,15 +571,25 @@ if (!function_exists('can')) {
     }
 }
 
-// Check if a lecturer is assigned to a course
+// Check if a lecturer is assigned to a course (optionally a specific track)
 if (!function_exists('is_lecturer_for_course')) {
-    function is_lecturer_for_course(int $userId, int $courseId): bool
+    function is_lecturer_for_course(int $userId, int $courseId, ?string $track = null): bool
     {
         $pdo = $GLOBALS['pdo'] ?? null;
         if (!$pdo) return false;
 
-        $stmt = $pdo->prepare('SELECT 1 FROM course_lecturers WHERE user_id = ? AND course_id = ?');
-        $stmt->execute([$userId, $courseId]);
+        if ($track !== null && !is_valid_item_track($track)) {
+            return false;
+        }
+
+        if ($track === null) {
+            $stmt = $pdo->prepare('SELECT 1 FROM course_lecturers WHERE user_id = ? AND course_id = ?');
+            $stmt->execute([$userId, $courseId]);
+        } else {
+            $stmt = $pdo->prepare('SELECT 1 FROM course_lecturers WHERE user_id = ? AND course_id = ? AND track = ?');
+            $stmt->execute([$userId, $courseId, $track]);
+        }
+
         return (bool)$stmt->fetchColumn();
     }
 }
@@ -516,8 +619,10 @@ if (!function_exists('get_manageable_courses')) {
                 SELECT c.*, t.name AS term_name, t.is_current
                 FROM courses c
                 JOIN terms t ON t.id = c.term_id
-                JOIN course_lecturers cl ON cl.course_id = c.id
-                WHERE cl.user_id = ?
+                WHERE EXISTS (
+                    SELECT 1 FROM course_lecturers cl
+                    WHERE cl.course_id = c.id AND cl.user_id = ?
+                )
                 ORDER BY t.is_current DESC, t.created_at DESC, c.name
             ');
             $stmt->execute([(int)$user['id']]);
@@ -546,7 +651,7 @@ if (!function_exists('get_user_courses')) {
         if (!$pdo) return [];
 
         $stmt = $pdo->prepare('
-            SELECT c.* FROM courses c
+            SELECT DISTINCT c.* FROM courses c
             JOIN course_lecturers cl ON cl.course_id = c.id
             WHERE cl.user_id = ?
             ORDER BY c.term_id DESC, c.name
@@ -570,6 +675,8 @@ if (!function_exists('generate_item_share_message')) {
     {
         $lang = current_lang();
         $typeLabel = item_type_label($item['type']);
+        $showTrack = !empty($course['has_practical']) || !empty($item['has_practical']);
+        $trackLabel = $showTrack ? item_track_label($item['track'] ?? 'theory') : '';
         $dueText = format_date(utc_datetime($item['due_at'] ?? null));
 
         if ($lang === 'ar') {
@@ -591,6 +698,9 @@ if (!function_exists('generate_item_share_message')) {
             $adjective = $item['type'] === 'lecture' ? 'جديدة' : 'جديد';
             $message = "{$emoji} تم رفع {$noun} {$adjective} على Lectura\n";
             $message .= "المادة: {$course['name']}\n";
+            if ($showTrack) {
+                $message .= "المسار: {$trackLabel}\n";
+            }
             $message .= "العنوان: {$item['title']}\n";
             if ($dueText) {
                 $message .= "موعد التسليم: {$dueText}\n";
@@ -605,6 +715,9 @@ if (!function_exists('generate_item_share_message')) {
             };
             $message = "{$emoji} New {$typeLabel} uploaded on Lectura\n";
             $message .= "Course: {$course['name']}\n";
+            if ($showTrack) {
+                $message .= "Track: {$trackLabel}\n";
+            }
             $message .= "Title: {$item['title']}\n";
             if ($dueText) {
                 $message .= "Due: {$dueText}\n";

@@ -29,3 +29,6 @@ desktop.ini
 *.tmp
 node_modules/
 composer.phar
+
+# Local tooling
+.opencode/

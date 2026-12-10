@@ -8,9 +8,11 @@
 
 > **🌐 Live Demo:** [https://lectura.alwaysdata.net](https://lectura.alwaysdata.net)
 
-**Lectura** is a lightweight, secure, invite-only course-material hub tailored for university cohorts, academic departments, and study groups. It provides a centralized space to share lectures, assignments, summaries, past exams, and announcements with full support for bilingual Arabic (RTL) and English (LTR) interfaces, light and dark themes, and real-time live content updates without page reloads.
+**Lectura** is a lightweight, secure, invite-only course-material hub tailored for university cohorts, academic departments, and study groups. It provides a centralized space to share lectures, assignments, summaries, past exams, and announcements — organized into core **Theory** materials with an optional **Practice** track per course — with full support for bilingual Arabic (RTL) and English (LTR) interfaces, light and dark themes, and real-time live content updates without page reloads.
 
 Built with **PHP 8.1+**, **PDO/MySQL**, **Bootstrap 5.3**, and vanilla JavaScript, Lectura requires **no frontend build steps** or node dependencies to run. All uploaded files reside securely outside the public web root and are streamed through access-controlled endpoints.
+
+> 📖 **النسخة العربية:** [دليل Lectura بالعربية](README.ar.md)
 
 ---
 
@@ -19,12 +21,14 @@ Built with **PHP 8.1+**, **PDO/MySQL**, **Bootstrap 5.3**, and vanilla JavaScrip
 - [Live Demo](#-live-demo)
 - [Key Features](#key-features)
 - [Role-Based Access Control (RBAC)](#role-based-access-control-rbac)
+- [Theory & Practice Course Tracks](#-theory--practice-course-tracks)
 - [Architecture & Tech Stack](#architecture--tech-stack)
 - [Project Directory Structure](#project-directory-structure)
 - [Getting Started (Local Development)](#getting-started-local-development)
   - [Prerequisites](#prerequisites)
   - [Installation Steps](#installation-steps)
   - [Initial Admin Account](#initial-admin-account)
+  - [Upgrading an Existing Installation](#upgrading-an-existing-installation)
 - [Production Deployment (alwaysdata)](#production-deployment-alwaysdata)
 - [Configuration Reference](#configuration-reference)
 - [Security Model](#security-model)
@@ -45,6 +49,7 @@ Visit the active deployment here:
 - **🔐 Invite-Only Onboarding & Authentication:** Single-use, cryptographically secure invite tokens valid for 7 days. Automatic brute-force lockout locks accounts for 10 minutes after 5 consecutive failed attempts per email + IP.
 - **👥 Multi-Role Authorization:** Four distinct roles (Admin, Lecturer, Assistant, Student) with strict server-side validation.
 - **📁 Secure File Management:** Upload support for PDF, Microsoft Office (Word, PowerPoint, Excel), images (JPEG, PNG), and ZIP archives up to 10 MB. In-browser preview for PDFs and images; forced download attachment for documents and archives.
+- **🧭 Optional Theory & Practice Tracks:** Admins can mark a course as having a practical component. Those courses show a Theory / Practice chooser; all other courses open Theory directly. Every material belongs to one track, staff choose the track on upload/edit, and the selected view is preserved across search, filters, item pages, and live updates.
 - **⚡ Live Content Refresh:** Automated periodic background polling (`public/api/live.php`) updates open views (Home, Course, Item, Archive) on the fly without refreshing the page or clearing the user's active search filters.
 - **📢 Pinned Announcements & Deadlines:** Prominent broadcast banners for critical notices with countdown timers on pending assignment deadlines.
 - **💬 WhatsApp Group Sharing:** Built-in cohort sharing workflow for authorized staff. One-click copy of formatted course/announcement updates and direct redirection to the cohort's official WhatsApp group.
@@ -63,15 +68,41 @@ Lectura enforces strict, server-side access controls on every action:
 | **Manage Users & Role Assignment** | ✅ | ❌ | ❌ | ❌ |
 | **Generate & Revoke Invitations** | ✅ | ❌ | ❌ | ❌ |
 | **Manage Academic Terms & Courses** | ✅ | ❌ | ❌ | ❌ |
+| **Assign Lecturers per Course Track** | ✅ | ❌ | ❌ | ❌ |
 | **Configure WhatsApp Group Sharing** | ✅ | ❌ | ❌ | ❌ |
 | **Upload Materials to Any Course** | ✅ | ❌ | ✅ | ❌ |
-| **Upload Materials to Assigned Courses** | ✅ | ✅ | ✅ | ❌ |
+| **Upload Materials to Assigned Course Tracks** | ✅ | ✅ | ✅ | ❌ |
+| **Choose Track When Uploading / Editing** | ✅ | ✅ | ✅ | ❌ |
+| **View Theory & Practice Tracks** | ✅ | ✅ | ✅ | ✅ |
 | **Create & Manage All Announcements** | ✅ | ❌ | ❌ | ❌ |
 | **Create & Manage Own Announcements** | ✅ | ✅ | ❌ | ❌ |
 | **Share Updates to WhatsApp Group** | ✅ | ✅ | ✅ | ❌ |
 | **View & Download Materials & Notices** | ✅ | ✅ | ✅ | ✅ |
 
 *Note: All content views require authentication. Guest access is limited strictly to `login.php`, `register.php`, and first-time `setup.php`.*
+
+---
+
+## 🧭 Theory & Practice Course Tracks
+
+Theory is the default for every course. A course can optionally include a practical component, controlled by the **Has practical component** switch when an admin creates or edits a course.
+
+- **Theory** — lectures, summaries, theoretical assignments, and written exams.
+- **Practice** — labs, exercises, reports, practical assignments, and hands-on material.
+
+How it works:
+
+1. **Courses without a practical component** open directly on Theory. Their page has no Theory / Practice chooser, no track switch, and no track badges.
+2. **Courses with a practical component** show a Theory / Practice chooser with a live count for each track. Materials are not listed until a track is selected.
+3. Select a track: `course.php?id=COURSE_ID&track=theory` or `course.php?id=COURSE_ID&track=practice`.
+4. The track switch remains visible on practical courses, so users can move between Theory and Practice without returning home.
+5. Staff (`admin`, `lecturer`, `assistant`) choose a track when uploading or editing an item. Students can view and download materials but cannot upload.
+6. **Lecturers are assigned separately per track.** A lecturer assigned to Theory can upload and manage only Theory materials; a lecturer assigned to Practice can manage only Practice materials. Admins and assistants can upload to both tracks when the course has a practical component.
+7. Search, type filters, item detail backlinks, email notifications, and WhatsApp share text all include or preserve the selected track. Track labels and share/email track lines appear only for practical courses. Live refresh reloads the current URL, so the active track is not lost.
+8. Invalid or missing track values safely fall back to the chooser on practical courses and to Theory on non-practical courses.
+9. Disabling the practical component hides Practice materials and attachments from listings and direct links without deleting them. Re-enabling it restores access. Practice lecturer assignments are cleared when the switch is saved off, so reassign them after re-enabling.
+
+On an existing installation, all courses start without a practical component and all older materials are assigned to **Theory** by the additive migration defaults. Staff can move any item to Practice from **Edit item** after enabling the practical component for that course.
 
 ---
 
@@ -82,7 +113,7 @@ Lectura enforces strict, server-side access controls on every action:
 - **Frontend:** HTML5, Vanilla JavaScript (ES6+), Bootstrap 5.3, Bootstrap Icons.
 - **Typography:** Self-hosted *IBM Plex Sans Arabic* (SIL Open Font License) and *Inter* (OFL).
 - **Mail Services:** PHPMailer 6.9+ with SMTP integration or native PHP `mail()` fallback.
-- **Security:** CSRF token verification on state-changing requests, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and strict Content Security Policy (CSP).
+- **Security:** CSRF token verification on state-changing requests, `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, and strict Content Security Policy (CSP).
 
 ---
 
@@ -98,7 +129,9 @@ Lectura/
 │   ├── .htaccess
 │   ├── schema.sql             # Full database schema definition
 │   ├── seed.sql               # Initial administrator seed
-│   └── migration_lecturer_group.sql # Additive migration for lecturer roles & sharing
+│   ├── migration_lecturer_group.sql # Additive migration for lecturer roles & sharing
+│   ├── migration_course_tracks.sql  # Additive migration for Theory / Practice tracks
+│   └── migration_course_practical.sql # Additive migration for optional practical courses & per-track lecturers
 ├── lang/
 │   ├── .htaccess
 │   ├── ar.php                 # Arabic locale dictionary
@@ -111,7 +144,7 @@ Lectura/
 │   ├── register.php           # Token-based onboarding
 │   ├── setup.php              # Initial administrator setup wizard (self-disabling)
 │   ├── download.php           # Secure file streaming handler
-│   ├── course.php             # Course catalog and material listings
+│   ├── course.php             # Course view, track chooser, filters, and material listings
 │   ├── item.php               # Detailed file view & inline previewer
 │   ├── archive.php            # Past academic terms archive
 │   ├── settings.php           # User profile, theme, language & password settings
@@ -130,7 +163,7 @@ Lectura/
 │   │   └── live.php           # Lightweight JSON heartbeat for live updates
 │   └── assets/                # Public assets
 │       ├── css/lectura.css    # Custom CSS & theme tokens
-│       ├── js/                # Application scripts (app, countdown, live, share)
+│       ├── js/                # Application scripts (app, countdown, live, share, course form)
 │       ├── fonts/             # Self-hosted WOFF2 font bundles
 │       └── img/               # Brand assets & favicons
 ├── src/                       # Core Application Logic
@@ -153,7 +186,8 @@ Lectura/
 │   └── logs/                  # System error & audit logs
 ├── composer.json              # Dependency manifests
 ├── composer.lock
-└── README.md
+├── README.md                  # English documentation
+└── README.ar.md               # Arabic documentation
 ```
 
 > ⚠️ **Important:** The web server document root must point to `public/`, **not** the project root. This ensures `config/`, `src/`, `storage/`, and dependencies remain inaccessible via direct URL.
@@ -217,7 +251,7 @@ Lectura/
    ```sql
    CREATE DATABASE lectura CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
    ```
-   Import the schema:
+   Import the schema for a **fresh, empty database only**:
    ```bash
    # On Windows (cmd.exe):
    cmd /c "mysql -u root -p --default-character-set=utf8mb4 lectura < database/schema.sql"
@@ -225,6 +259,8 @@ Lectura/
    # On Linux / macOS:
    mysql -u root -p --default-character-set=utf8mb4 lectura < database/schema.sql
    ```
+
+   > ⚠️ **Never import `schema.sql` over an existing Lectura database.** It drops and recreates tables, which would erase users, courses, materials, files, and announcements. Use the additive migration below for upgrades.
 
 5. **Set Directory Permissions:**
    Ensure `storage/uploads` and `storage/logs` are writable:
@@ -262,6 +298,48 @@ cmd /c "mysql -u root -p --default-character-set=utf8mb4 lectura < database/seed
 
 ---
 
+### Upgrading an Existing Installation
+
+Database upgrades are **additive**. Back up first, then run only the migration files that have not been applied yet. Existing users, terms, courses, invites, materials, files, and announcements are preserved.
+
+1. **Back up the database:**
+   ```bash
+   # Windows (cmd.exe):
+   cmd /c "mysqldump -u root -p --default-character-set=utf8mb4 lectura > storage\backups\lectura_before_upgrade.sql"
+
+   # Linux / macOS:
+   mysqldump -u root -p --default-character-set=utf8mb4 lectura > storage/backups/lectura_before_upgrade.sql
+   ```
+
+2. **Apply pending migrations in order** (skip any already applied):
+   ```bash
+   # Lecturer roles, course assignments, and WhatsApp sharing settings
+   cmd /c "mysql -u root -p --default-character-set=utf8mb4 lectura < database/migration_lecturer_group.sql"
+
+   # Theory / Practice material tracks
+   cmd /c "mysql -u root -p --default-character-set=utf8mb4 lectura < database/migration_course_tracks.sql"
+
+   # Optional practical component and per-track lecturer assignments
+   cmd /c "mysql -u root -p --default-character-set=utf8mb4 lectura < database/migration_course_practical.sql"
+   ```
+   On Linux / macOS, replace `cmd /c "..."` with the same command without `cmd /c`.
+
+3. **Verify the upgrade:**
+   ```sql
+   SHOW COLUMNS FROM items LIKE 'track';
+   SHOW COLUMNS FROM courses LIKE 'has_practical';
+   SHOW COLUMNS FROM course_lecturers;
+   SELECT track, COUNT(*) FROM items GROUP BY track;
+   SELECT has_practical, COUNT(*) FROM courses GROUP BY has_practical;
+   ```
+   Existing materials default to `theory`. Existing courses default to `has_practical = 0`, and existing lecturer assignments default to the `theory` track. After upgrading, enable **Has practical component** on the relevant courses, then assign each lecturer to Theory and/or Practice.
+
+4. **Deploy the updated code and clear browser caches if needed.** The migrations bump `content_version`, so open pages refresh their material lists automatically.
+
+> 🛑 Do not import `database/schema.sql` during an upgrade. It is intended for fresh installations only.
+
+---
+
 ## Production Deployment (alwaysdata)
 
 Lectura is optimized for production hosting on platforms like **alwaysdata**:
@@ -277,10 +355,11 @@ Lectura is optimized for production hosting on platforms like **alwaysdata**:
 2. **Database Provisioning:**
    - Go to **Databases → MySQL → Add a database**.
    - Create your database (e.g., `lectura_db`).
-   - Import `database/schema.sql` (and `database/seed.sql` if desired) via phpMyAdmin or SSH CLI:
+   - **Fresh installation:** export a backup first, then import `database/schema.sql` (and `database/seed.sql` if desired) via phpMyAdmin or SSH CLI:
      ```bash
      mysql -h mysql-YOURACCOUNT.alwaysdata.net -u USER -p DATABASE < database/schema.sql
      ```
+   - **Existing installation:** do **not** import `schema.sql`. Export a full backup from phpMyAdmin or `mysqldump`, then run `database/migration_course_tracks.sql` and `database/migration_course_practical.sql` (plus any other pending additive migration) using phpMyAdmin’s **Import** tab or the SSH command form above.
 
 3. **Deploy Code & Configuration:**
    - Clone or upload the repository to your home folder.
@@ -335,7 +414,7 @@ Lectura implements defense-in-depth principles across all components:
 - **SQL Injection Prevention:** Every query uses PDO prepared statements with parameterized inputs. Emulated prepares are disabled.
 - **Cross-Site Scripting (XSS):** All dynamic browser outputs pass through HTML escaping functions (`e()` and `ea()`).
 - **Cross-Site Request Forgery (CSRF):** Synchronizer tokens are validated on all state-changing HTTP `POST` requests.
-- **Strict Content Security Policy (CSP):** The application restricts resource loading exclusively to trusted CDNs (Bootstrap, Google Fonts) and local origins.
+- **Strict Content Security Policy (CSP):** The application allows local origins plus the Bootstrap / Bootstrap Icons CDN (`cdn.jsdelivr.net`). Application fonts (**IBM Plex Sans Arabic** and **Inter**) are self-hosted; no Google Fonts requests are made.
 - **Atomic Concurrency:** Invitation redemption executes inside database transactions using row-level locking (`SELECT ... FOR UPDATE`) to prevent race conditions or duplicate account creation.
 
 ---
@@ -353,6 +432,21 @@ Lectura implements defense-in-depth principles across all components:
 
 #### Q: Invitations show as expired or invalid immediately?
 > Ensure your MySQL server system clock and PHP timezone are synchronized. Tokens expire exactly 7 days after the UTC timestamp recorded at generation.
+
+#### Q: A course opens directly on Theory and never shows a Practice option?
+> The course does not have a practical component enabled. An admin can turn on **Has practical component** when creating or editing the course. Existing courses start with this option off after upgrading.
+
+#### Q: A practical course shows the Theory / Practice chooser and no materials?
+> This is expected until a track is selected. Open either **Theory** or **Practice**. If a track is empty, staff can upload material into it or move an existing item from **Edit item**.
+
+#### Q: A lecturer can manage Theory but cannot upload to Practice (or vice versa)?
+> Lecturer assignments are per track. Ask an admin to edit the course and assign the lecturer under the correct track. Admins and assistants can upload to both tracks when the practical component is enabled.
+
+#### Q: Upload or edit fails with a database error mentioning `items.track`, `courses.has_practical`, or `course_lecturers.track`?
+> The Theory / Practice migrations have not been fully applied. Back up the database, then run `database/migration_course_tracks.sql` and `database/migration_course_practical.sql` in order, as described in [Upgrading an Existing Installation](#upgrading-an-existing-installation). Do not import `schema.sql` over live data.
+
+#### Q: Old materials all appear under Theory after upgrading — is data missing?
+> No. The migration deliberately assigns existing materials to **Theory** via the column default. Enable the practical component on the course, then move any practical materials to **Practice** from **Edit item**.
 
 ---
 

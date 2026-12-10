@@ -27,8 +27,21 @@ if ($fileId <= 0) {
     exit('Bad request');
 }
 
-$file = db_select_one('SELECT * FROM files WHERE id = ?', [$fileId]);
+$file = db_select_one(
+    'SELECT f.*, i.track, c.has_practical
+     FROM files f
+     JOIN items i ON i.id = f.item_id
+     JOIN courses c ON c.id = i.course_id
+     WHERE f.id = ?',
+    [$fileId]
+);
 if (!$file) {
+    http_response_code(404);
+    exit('File not found');
+}
+
+// Practice files are hidden while a course has no practical component.
+if (empty($file['has_practical']) && ($file['track'] ?? 'theory') === 'practice') {
     http_response_code(404);
     exit('File not found');
 }

@@ -26,11 +26,11 @@ $courses = [];
 if ($term) {
     $courses = db_select(
         'SELECT c.*,
-                (SELECT COUNT(*) FROM items i WHERE i.course_id = c.id AND i.type = "lecture") AS lecture_count,
-                (SELECT COUNT(*) FROM items i WHERE i.course_id = c.id AND i.type = "assignment") AS assignment_count,
-                (SELECT COUNT(*) FROM items i WHERE i.course_id = c.id AND i.type = "summary") AS summary_count,
-                (SELECT COUNT(*) FROM items i WHERE i.course_id = c.id AND i.type = "exam") AS exam_count,
-                (SELECT COUNT(*) FROM items i WHERE i.course_id = c.id AND i.type = "other") AS other_count
+                (SELECT COUNT(*) FROM items i WHERE i.course_id = c.id AND i.type = "lecture" AND (c.has_practical = 1 OR i.track = "theory")) AS lecture_count,
+                (SELECT COUNT(*) FROM items i WHERE i.course_id = c.id AND i.type = "assignment" AND (c.has_practical = 1 OR i.track = "theory")) AS assignment_count,
+                (SELECT COUNT(*) FROM items i WHERE i.course_id = c.id AND i.type = "summary" AND (c.has_practical = 1 OR i.track = "theory")) AS summary_count,
+                (SELECT COUNT(*) FROM items i WHERE i.course_id = c.id AND i.type = "exam" AND (c.has_practical = 1 OR i.track = "theory")) AS exam_count,
+                (SELECT COUNT(*) FROM items i WHERE i.course_id = c.id AND i.type = "other" AND (c.has_practical = 1 OR i.track = "theory")) AS other_count
          FROM courses c
          WHERE c.term_id = ?
          ORDER BY c.name',
@@ -72,7 +72,7 @@ require __DIR__ . '/../src/layout/header.php';
         <section aria-labelledby="announcements-heading">
             <div class="section-heading">
                 <h2 id="announcements-heading" class="h5">
-                    <i class="bi bi-megaphone text-warning" aria-hidden="true"></i>
+                    <i class="bi bi-megaphone text-primary" aria-hidden="true"></i>
                     <?= e(t('nav.announcements')) ?>
                 </h2>
             </div>
@@ -87,7 +87,7 @@ require __DIR__ . '/../src/layout/header.php';
                                 <div class="min-w-0">
                                     <h3 class="announcement-title lc-wrap">
                                         <?php if ($a['is_pinned']): ?>
-                                            <i class="bi bi-pin-angle-fill text-warning" aria-label="<?= ea(t('announcement.pinned')) ?>"></i>
+                                            <i class="bi bi-pin-angle-fill text-primary" aria-label="<?= ea(t('announcement.pinned')) ?>"></i>
                                         <?php endif; ?>
                                         <?= e($a['title']) ?>
                                     </h3>
@@ -137,7 +137,12 @@ require __DIR__ . '/../src/layout/header.php';
                             <i class="bi bi-journal-text" aria-hidden="true"></i> <?= e(t('item.type.assignment')) ?>
                         </span>
                         <div class="fw-semibold lc-wrap" style="color: var(--lc-text)"><?= e($d['title']) ?></div>
-                        <div class="item-meta"><?= e($d['course_name']) ?></div>
+                        <div class="item-meta">
+                            <?= e($d['course_name']) ?>
+                            <?php if (!empty($d['track']) && course_has_practical($d)): ?>
+                                · <?= e(item_track_label($d['track'])) ?>
+                            <?php endif; ?>
+                        </div>
                         <span class="due-chip <?= e($chipClass) ?> mt-auto">
                             <i class="bi bi-clock" aria-hidden="true"></i>
                             <span data-countdown="<?= ea($d['due_at']) ?>"><?= e(notify_format_countdown($d['due_at'])) ?></span>
@@ -203,6 +208,7 @@ require __DIR__ . '/../src/layout/header.php';
                         <?php if ($u['source_type'] === 'item'): ?>
                             <?php
                             $type = $u['type'];
+                            $track = $u['track'] ?? 'theory';
                             $icon = item_type_icon($type);
                             $badge = item_type_badge($type);
                             ?>
@@ -214,7 +220,9 @@ require __DIR__ . '/../src/layout/header.php';
                                         <?php if ($u['is_new']): ?><span class="badge-new"><?= e(t('common.new')) ?></span><?php endif; ?>
                                     </div>
                                     <div class="feed-meta">
-                                        <?= e(item_type_label($type)) ?> · <?= e($u['course_name']) ?>
+                                        <?= e(item_type_label($type)) ?>
+                                        <?php if (course_has_practical($u)): ?> · <?= e(item_track_label($track)) ?><?php endif; ?>
+                                        · <?= e($u['course_name']) ?>
                                         · <?= e(format_relative_time(utc_datetime($u['created_at']))) ?>
                                     </div>
                                 </div>

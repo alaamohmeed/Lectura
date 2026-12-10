@@ -75,6 +75,8 @@ if (!function_exists('mailer_send_item_notification')) {
     {
         $lang = $user['lang'] ?? 'ar';
         $typeLabel = item_type_label($item['type'], $lang);
+        $showTrack = !empty($course['has_practical']) || !empty($item['has_practical']);
+        $trackLabel = $showTrack ? item_track_label($item['track'] ?? 'theory', $lang) : '';
         $safeTitle = e($item['title']);
         $safeCourse = e($course['name']);
         $safeDescription = !empty($item['description']) ? nl2br(e($item['description'])) : '';
@@ -88,12 +90,15 @@ if (!function_exists('mailer_send_item_notification')) {
             if ($safeDescription !== '') {
                 $body .= "<p style='color: #1B1B2F;'>{$safeDescription}</p>";
             }
+            if ($showTrack) {
+                $body .= "<p style='color: #1B1B2F;'><strong>المسار:</strong> {$trackLabel}</p>";
+            }
             if ($dueText !== '') {
                 $body .= "<p style='color: #D97706;'><strong>موعد التسليم:</strong> {$dueText}</p>";
             }
             $html = <<<HTML
                 <div style=\"font-family: 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, Arial, sans-serif; direction: rtl; max-width: 600px; margin: 0 auto;\">
-                    <div style="background: #12355B; color: #ffffff; padding: 24px; text-align: center;">
+                    <div style="background: #1F6AA5; color: #ffffff; padding: 24px; text-align: center;">
                         <h1 style="margin: 0; font-size: 24px;">Lectura</h1>
                     </div>
                     <div style="padding: 24px; background: #fafafa;">
@@ -101,14 +106,14 @@ if (!function_exists('mailer_send_item_notification')) {
                         <p style="color: #6B7085;">تمت إضافة محتوى جديد (<strong>{$typeLabel}</strong>) في مادة <strong>{$safeCourse}</strong>.</p>
                         {$body}
                         <p style="margin-top: 32px; text-align: center;">
-                            <a href="{$itemUrl}" style="background: #12355B; color: #ffffff; padding: 12px 24px; border-radius: 8px; text-decoration: none; display: inline-block;">
+                            <a href="{$itemUrl}" style="background: #1F6AA5; color: #ffffff; padding: 12px 24px; border-radius: 8px; text-decoration: none; display: inline-block;">
                                 عرض على Lectura
                             </a>
                         </p>
                     </div>
                     <div style="background: #f0f0f0; padding: 16px; text-align: center; color: #6B7085; font-size: 12px;">
                         تلقيت هذه الرسالة لأنك مفعّل إشعارات البريد الإلكتروني.
-                        <br><a href="{$settingsUrl}" style="color: #12355B;">إدارة الإشعارات</a>
+                        <br><a href="{$settingsUrl}" style="color: #1F6AA5;">إدارة الإشعارات</a>
                     </div>
                 </div>
             HTML;
@@ -118,12 +123,15 @@ if (!function_exists('mailer_send_item_notification')) {
             if ($safeDescription !== '') {
                 $body .= "<p style='color: #1B1B2F;'>{$safeDescription}</p>";
             }
+            if ($showTrack) {
+                $body .= "<p style='color: #1B1B2F;'><strong>Track:</strong> {$trackLabel}</p>";
+            }
             if ($dueText !== '') {
                 $body .= "<p style='color: #D97706;'><strong>Due:</strong> {$dueText}</p>";
             }
             $html = <<<HTML
                 <div style=\"font-family: Inter, 'Segoe UI', Arial, sans-serif; direction: ltr; max-width: 600px; margin: 0 auto;\">
-                    <div style="background: #12355B; color: #ffffff; padding: 24px; text-align: center;">
+                    <div style="background: #1F6AA5; color: #ffffff; padding: 24px; text-align: center;">
                         <h1 style="margin: 0; font-size: 24px;">Lectura</h1>
                     </div>
                     <div style="padding: 24px; background: #fafafa;">
@@ -131,14 +139,14 @@ if (!function_exists('mailer_send_item_notification')) {
                         <p style="color: #6B7085;">A new <strong>{$typeLabel}</strong> has been uploaded in <strong>{$safeCourse}</strong>.</p>
                         {$body}
                         <p style="margin-top: 32px; text-align: center;">
-                            <a href="{$itemUrl}" style="background: #12355B; color: #ffffff; padding: 12px 24px; border-radius: 8px; text-decoration: none; display: inline-block;">
+                            <a href="{$itemUrl}" style="background: #1F6AA5; color: #ffffff; padding: 12px 24px; border-radius: 8px; text-decoration: none; display: inline-block;">
                                 View on Lectura
                             </a>
                         </p>
                     </div>
                     <div style="background: #f0f0f0; padding: 16px; text-align: center; color: #6B7085; font-size: 12px;">
                         You received this because you have email notifications enabled.
-                        <br><a href="{$settingsUrl}" style="color: #12355B;">Manage notifications</a>
+                        <br><a href="{$settingsUrl}" style="color: #1F6AA5;">Manage notifications</a>
                     </div>
                 </div>
             HTML;
@@ -176,7 +184,7 @@ if (!function_exists('mailer_send_announcement_notification')) {
                     </div>
                     <div style='background: #f0f0f0; padding: 16px; text-align: center; color: #6B7085; font-size: 12px;'>
                         تلقيت هذه الرسالة لأنك مفعّل إشعارات البريد الإلكتروني.
-                        <br><a href='{$settingsUrl}' style='color: #12355B;'>إدارة الإشعارات</a>
+                        <br><a href='{$settingsUrl}' style='color: #1F6AA5;'>إدارة الإشعارات</a>
                     </div>
                 </div>
             ";
@@ -198,7 +206,7 @@ if (!function_exists('mailer_send_announcement_notification')) {
                     </div>
                     <div style='background: #f0f0f0; padding: 16px; text-align: center; color: #6B7085; font-size: 12px;'>
                         You received this because you have email notifications enabled.
-                        <br><a href='{$settingsUrl}' style='color: #12355B;'>Manage notifications</a>
+                        <br><a href='{$settingsUrl}' style='color: #1F6AA5;'>Manage notifications</a>
                     </div>
                 </div>
             ";

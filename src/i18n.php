@@ -133,7 +133,7 @@ if (!function_exists('i18n_languages')) {
     function i18n_languages(): array
     {
         return [
-            'ar' => ['code' => 'ar', 'name' => 'العربية', 'native' => 'العربية', 'dir' => 'rtl', 'flag' => '🇸🇦'],
+            'ar' => ['code' => 'ar', 'name' => 'العربية', 'native' => 'العربية', 'dir' => 'rtl', 'flag' => '🇾🇪'],
             'en' => ['code' => 'en', 'name' => 'English', 'native' => 'English', 'dir' => 'ltr', 'flag' => '🇺🇸'],
         ];
     }

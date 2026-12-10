@@ -13,11 +13,12 @@ $itemCount = (int)(db_select_one('SELECT COUNT(*) AS n FROM items')['n'] ?? 0);
 $fileCount = (int)(db_select_one('SELECT COUNT(*) AS n FROM files')['n'] ?? 0);
 
 $latest = db_select(
-    'SELECT i.*, c.name AS course_name, u.name AS uploader_name,
+    'SELECT i.*, c.name AS course_name, c.has_practical, u.name AS uploader_name,
             (SELECT COUNT(*) FROM files f WHERE f.item_id = i.id) AS file_count
      FROM items i
      JOIN courses c ON c.id = i.course_id
      JOIN users u ON u.id = i.uploaded_by
+     WHERE c.has_practical = 1 OR i.track = "theory"
      ORDER BY i.created_at DESC
      LIMIT 8'
 );
@@ -109,7 +110,9 @@ require __DIR__ . '/../../src/layout/header.php';
                                     <div class="min-w-0 flex-grow-1">
                                         <a class="feed-title lc-wrap" href="<?= ea(base_url('item.php?id=' . (int)$it['id'])) ?>"><?= e($it['title']) ?></a>
                                         <div class="feed-meta">
-                                            <?= e($it['course_name']) ?> · <?= (int)$it['file_count'] ?> <?= e(t('item.files')) ?>
+                                            <?= e($it['course_name']) ?>
+                                            <?php if (course_has_practical($it)): ?> · <?= e(item_track_label($it['track'] ?? 'theory')) ?><?php endif; ?>
+                                            · <?= (int)$it['file_count'] ?> <?= e(t('item.files')) ?>
                                             · <?= e(format_relative_time(utc_datetime($it['created_at']))) ?>
                                         </div>
                                     </div>

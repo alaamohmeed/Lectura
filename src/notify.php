@@ -114,12 +114,13 @@ if (!function_exists('notify_get_latest_updates')) {
 
         // Get latest items
         $stmt = $pdo->prepare('
-            SELECT i.*, c.name as course_name, c.color as course_color, u.name as uploader_name,
-                   "item" as source_type
+            SELECT i.*, c.name as course_name, c.color as course_color, c.has_practical,
+                   u.name as uploader_name, "item" as source_type
             FROM items i
             JOIN courses c ON c.id = i.course_id
             JOIN users u ON u.id = i.uploaded_by
             WHERE c.term_id = (SELECT id FROM terms WHERE is_current = 1 LIMIT 1)
+              AND (c.has_practical = 1 OR i.track = "theory")
             ORDER BY i.created_at DESC
             LIMIT ?
         ');
@@ -180,12 +181,13 @@ if (!function_exists('notify_get_upcoming_deadlines')) {
         }
 
         $sql = "
-            SELECT i.*, c.name as course_name, c.color as course_color
+            SELECT i.*, c.name as course_name, c.color as course_color, c.has_practical
             FROM items i
             JOIN courses c ON c.id = i.course_id
             WHERE i.type = 'assignment'
             AND i.due_at IS NOT NULL
             AND i.due_at > NOW()
+            AND (c.has_practical = 1 OR i.track = 'theory')
             AND $courseCondition
             ORDER BY i.due_at ASC
             LIMIT ?

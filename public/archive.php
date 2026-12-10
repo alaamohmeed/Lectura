@@ -21,11 +21,11 @@ if ($terms) {
     $placeholders = implode(',', array_fill(0, count($termIds), '?'));
     $courses = db_select(
         "SELECT c.*,
-                (SELECT COUNT(*) FROM items i WHERE i.course_id = c.id AND i.type = 'lecture') AS lecture_count,
-                (SELECT COUNT(*) FROM items i WHERE i.course_id = c.id AND i.type = 'assignment') AS assignment_count,
-                (SELECT COUNT(*) FROM items i WHERE i.course_id = c.id AND i.type = 'summary') AS summary_count,
-                (SELECT COUNT(*) FROM items i WHERE i.course_id = c.id AND i.type = 'exam') AS exam_count,
-                (SELECT COUNT(*) FROM items i WHERE i.course_id = c.id AND i.type = 'other') AS other_count
+                (SELECT COUNT(*) FROM items i WHERE i.course_id = c.id AND i.type = 'lecture' AND (c.has_practical = 1 OR i.track = 'theory')) AS lecture_count,
+                (SELECT COUNT(*) FROM items i WHERE i.course_id = c.id AND i.type = 'assignment' AND (c.has_practical = 1 OR i.track = 'theory')) AS assignment_count,
+                (SELECT COUNT(*) FROM items i WHERE i.course_id = c.id AND i.type = 'summary' AND (c.has_practical = 1 OR i.track = 'theory')) AS summary_count,
+                (SELECT COUNT(*) FROM items i WHERE i.course_id = c.id AND i.type = 'exam' AND (c.has_practical = 1 OR i.track = 'theory')) AS exam_count,
+                (SELECT COUNT(*) FROM items i WHERE i.course_id = c.id AND i.type = 'other' AND (c.has_practical = 1 OR i.track = 'theory')) AS other_count
          FROM courses c
          WHERE c.term_id IN ($placeholders)
          ORDER BY c.name",

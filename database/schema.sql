@@ -88,6 +88,7 @@ CREATE TABLE `courses` (
     `code` VARCHAR(30) NULL DEFAULT NULL,
     `instructor` VARCHAR(100) NULL DEFAULT NULL,
     `color` CHAR(7) NULL DEFAULT NULL,
+    `has_practical` TINYINT(1) UNSIGNED NOT NULL DEFAULT 0,
     `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (`id`),
     KEY `idx_courses_term` (`term_id`),
@@ -105,23 +106,25 @@ CREATE TABLE `course_assistants` (
     CONSTRAINT `fk_course_assistants_course` FOREIGN KEY (`course_id`) REFERENCES `courses` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Course lecturers (many-to-many; controls lecturer upload/edit scope)
+-- Course lecturers (many-to-many; controls lecturer upload/edit scope per track)
 DROP TABLE IF EXISTS `course_lecturers`;
 CREATE TABLE `course_lecturers` (
     `user_id` INT UNSIGNED NOT NULL,
     `course_id` INT UNSIGNED NOT NULL,
-    PRIMARY KEY (`user_id`, `course_id`),
+    `track` ENUM('theory','practice') NOT NULL DEFAULT 'theory',
+    PRIMARY KEY (`user_id`, `course_id`, `track`),
     KEY `idx_course_lecturers_course` (`course_id`),
     CONSTRAINT `fk_course_lecturers_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
     CONSTRAINT `fk_course_lecturers_course` FOREIGN KEY (`course_id`) REFERENCES `courses` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
--- Items table (lectures, assignments, summaries, exams, other)
+-- Items table (lectures, assignments, summaries, exams, other) with theory/practice tracks
 DROP TABLE IF EXISTS `items`;
 CREATE TABLE `items` (
     `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
     `course_id` INT UNSIGNED NOT NULL,
     `type` ENUM('lecture','assignment','summary','exam','other') NOT NULL,
+    `track` ENUM('theory','practice') NOT NULL DEFAULT 'theory',
     `title` VARCHAR(200) NOT NULL,
     `description` TEXT NULL DEFAULT NULL,
     `due_at` DATETIME NULL DEFAULT NULL,
@@ -130,6 +133,7 @@ CREATE TABLE `items` (
     `updated_at` DATETIME NULL DEFAULT NULL,
     PRIMARY KEY (`id`),
     KEY `idx_items_course` (`course_id`),
+    KEY `idx_items_course_track` (`course_id`, `track`, `created_at`),
     KEY `idx_items_type` (`type`),
     KEY `idx_items_created` (`created_at`),
     KEY `idx_items_due` (`due_at`),

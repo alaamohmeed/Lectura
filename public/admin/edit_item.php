@@ -9,7 +9,7 @@ $user = auth_require_uploader();
 $itemId = (int)($_GET['id'] ?? $_POST['id'] ?? 0);
 
 $item = db_select_one(
-    'SELECT i.*, c.name AS course_name, c.term_id
+    'SELECT i.*, c.name AS course_name, c.term_id, c.has_practical
      FROM items i JOIN courses c ON c.id = i.course_id
      WHERE i.id = ?',
     [$itemId]
@@ -26,7 +26,7 @@ if (!$item) {
     exit;
 }
 
-if (!can('upload', (int)$item['course_id'])) {
+if (!can('upload', (int)$item['course_id'], $item['track'] ?? 'theory')) {
     http_response_code(403);
     exit(t('auth.forbidden'));
 }
@@ -63,6 +63,7 @@ if (is_post()) {
         $title = trim($_POST['title'] ?? '');
         $description = trim($_POST['description'] ?? '');
         $type = $_POST['type'] ?? $item['type'];
+        $track = $_POST['track'] ?? ($item['track'] ?? 'theory');
         $dueInput = trim($_POST['due_at'] ?? '');
         $courseId = (int)($_POST['course_id'] ?? $item['course_id']);
 
@@ -72,10 +73,19 @@ if (is_post()) {
         if (!in_array($type, ['lecture', 'assignment', 'summary', 'exam', 'other'], true)) {
             $errors[] = t('upload.select_type');
         }
-        if (!db_select_one('SELECT id FROM courses WHERE id = ?', [$courseId])) {
+
+        $selectedCourse = db_select_one('SELECT * FROM courses WHERE id = ?', [$courseId]);
+        if (!$selectedCourse) {
             $errors[] = t('upload.invalid_course');
-        } elseif (!can('upload', $courseId)) {
-            $errors[] = t('upload.not_allowed');
+        } else {
+            if (!course_has_practical($selectedCourse)) {
+                $track = 'theory';
+            }
+            if (!is_valid_item_track($track)) {
+                $errors[] = t('upload.select_track');
+            } elseif (!can('upload', $courseId, $track)) {
+                $errors[] = t('upload.not_allowed');
+            }
         }
 
         $dueAt = null;
@@ -101,6 +111,7 @@ if (is_post()) {
             db_update('items', [
                 'course_id' => $courseId,
                 'type' => $type,
+                'track' => $track,
                 'title' => $title,
                 'description' => $description !== '' ? $description : null,
                 'due_at' => $dueAt,
@@ -124,7 +135,10 @@ $dueValue = $item['due_at'] ? (new DateTime($item['due_at'], new DateTimeZone('U
     ->format('Y-m-d\TH:i') : '';
 
 $groupUrl = whatsapp_group_url();
-$shareMsg = generate_item_share_message($item, ['name' => $item['course_name']]);
+$shareMsg = generate_item_share_message($item, [
+    'name' => $item['course_name'],
+    'has_practical' => $item['has_practical'] ?? 0,
+]);
 
 $pageTitle = t('item.edit') . ' — ' . t('app.name');
 require __DIR__ . '/../../src/layout/header.php';
@@ -137,7 +151,11 @@ require __DIR__ . '/../../src/layout/header.php';
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-4">
             <div>
                 <h1 class="h3 mb-1"><?= e(t('item.edit')) ?></h1>
-                <p class="text-muted mb-0 lc-wrap"><?= e($item['course_name']) ?> · <?= e($item['title']) ?></p>
+                <p class="text-muted mb-0 lc-wrap">
+                    <?= e($item['course_name']) ?>
+                    <?php if (!empty($item['track']) && course_has_practical($item)): ?> · <?= e(item_track_label($item['track'])) ?><?php endif; ?>
+                    · <?= e($item['title']) ?>
+                </p>
             </div>
             <a href="<?= ea(base_url('item.php?id=' . $itemId)) ?>" class="btn btn-ghost">
                 <i class="bi bi-eye" aria-hidden="true"></i> <?= e(t('item.preview')) ?>
@@ -159,9 +177,10 @@ require __DIR__ . '/../../src/layout/header.php';
                 <div class="row g-3">
                     <div class="col-12 col-md-6">
                         <label for="course_id" class="form-label"><?= e(t('upload.course')) ?></label>
-                        <select class="form-select" id="course_id" name="course_id">
+                        <select class="form-select" id="course_id" name="course_id" data-course-select>
                             <?php foreach ($courses as $c): ?>
-                                <option value="<?= (int)$c['id'] ?>" <?= (int)$item['course_id'] === (int)$c['id'] ? 'selected' : '' ?>>
+                                <option value="<?= (int)$c['id'] ?>" <?= (int)$item['course_id'] === (int)$c['id'] ? 'selected' : '' ?>
+                                        data-tracks="<?= ea(implode(',', get_course_upload_tracks($user, $c))) ?>">
                                     <?= e($c['name']) ?><?= !empty($c['term_name']) ? ' — ' . e($c['term_name']) : '' ?>
                                 </option>
                             <?php endforeach; ?>
@@ -173,6 +192,17 @@ require __DIR__ . '/../../src/layout/header.php';
                         <select class="form-select" id="type" name="type">
                             <?php foreach (['lecture', 'assignment', 'summary', 'exam', 'other'] as $type): ?>
                                 <option value="<?= e($type) ?>" <?= $item['type'] === $type ? 'selected' : '' ?>><?= e(t("item.type.{$type}")) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+
+                    <div class="col-12 col-md-6" id="trackWrap" data-track-wrap>
+                        <label for="track" class="form-label"><?= e(t('upload.track')) ?></label>
+                        <select class="form-select" id="track" name="track" data-track-select>
+                            <?php foreach (item_tracks() as $track): ?>
+                                <option value="<?= e($track) ?>" <?= ($item['track'] ?? 'theory') === $track ? 'selected' : '' ?>>
+                                    <?= e(item_track_label($track)) ?>
+                                </option>
                             <?php endforeach; ?>
                         </select>
                     </div>
@@ -286,6 +316,7 @@ require __DIR__ . '/../../src/layout/header.php';
 </div>
 
 <?php
-$extraJs = '<script src="' . e(asset_url('js/share.js')) . '"></script>';
+$extraJs = '<script src="' . e(asset_url('js/course-form.js')) . '"></script>'
+         . '<script src="' . e(asset_url('js/share.js')) . '"></script>';
 require __DIR__ . '/../../src/layout/footer.php';
 ?>

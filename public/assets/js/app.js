@@ -25,7 +25,7 @@
     var metas = document.querySelectorAll('meta[name="theme-color"]');
     if (metas.length) {
       metas.forEach(function (m) {
-        m.setAttribute('content', effective === 'dark' ? '#071827' : '#12355B');
+        m.setAttribute('content', effective === 'dark' ? '#0A1624' : '#1F6AA5');
       });
     }
   }
@@ -321,6 +321,15 @@
     });
   }
 
+  /* ---------- PWA service worker ---------- */
+  function initServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    window.addEventListener('load', function () {
+      var base = (window.LC_BASE || '').replace(/\/$/, '');
+      navigator.serviceWorker.register(base + '/sw.js', { scope: base + '/' }).catch(function () {});
+    });
+  }
+
   /* ---------- Boot ---------- */
   document.addEventListener('DOMContentLoaded', function () {
     initTheme();
@@ -334,6 +343,7 @@
     initStrength();
     initThemeOptions();
     initAnnouncementDismiss();
+    initServiceWorker();
   });
 
   // Expose API

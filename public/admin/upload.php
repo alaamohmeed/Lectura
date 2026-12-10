@@ -13,11 +13,16 @@ $isAdmin = $user['role'] === 'admin';
 $courses = get_manageable_courses($user);
 
 $preselectedCourse = (int)($_GET['course_id'] ?? 0);
+$preselectedTrack = $_GET['track'] ?? 'theory';
+if (!is_valid_item_track($preselectedTrack)) {
+    $preselectedTrack = 'theory';
+}
 
 $errors = [];
 $old = [
     'course_id' => $preselectedCourse,
     'type' => 'lecture',
+    'track' => $preselectedTrack,
     'title' => '',
     'description' => '',
     'due_at' => '',
@@ -39,6 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && empty($_POST) && empty($_FILES)
 
     $old['course_id'] = (int)($_POST['course_id'] ?? 0);
     $old['type'] = $_POST['type'] ?? 'lecture';
+    $old['track'] = $_POST['track'] ?? 'theory';
     $old['title'] = trim($_POST['title'] ?? '');
     $old['description'] = trim($_POST['description'] ?? '');
     $old['due_at'] = trim($_POST['due_at'] ?? '');
@@ -49,8 +55,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && empty($_POST) && empty($_FILES)
     $course = db_select_one('SELECT * FROM courses WHERE id = ?', [$old['course_id']]);
     if (!$course) {
         $errors[] = t('upload.invalid_course');
-    } elseif (!can('upload', (int)$old['course_id'])) {
-        $errors[] = t('upload.not_allowed');
+    } else {
+        if (!course_has_practical($course)) {
+            $old['track'] = 'theory';
+        }
+        if (!is_valid_item_track($old['track'])) {
+            $errors[] = t('upload.select_track');
+        } elseif (!can('upload', (int)$old['course_id'], $old['track'])) {
+            $errors[] = t('upload.not_allowed');
+        }
     }
 
     if (!in_array($old['type'], $allowedTypes, true)) {
@@ -100,6 +113,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && empty($_POST) && empty($_FILES)
                 $itemId = db_insert('items', [
                     'course_id' => $old['course_id'],
                     'type' => $old['type'],
+                    'track' => $old['track'],
                     'title' => $old['title'],
                     'description' => $old['description'] !== '' ? $old['description'] : null,
                     'due_at' => $dueAt,
@@ -194,10 +208,11 @@ require __DIR__ . '/../../src/layout/header.php';
                     <div class="row g-3">
                         <div class="col-12 col-md-6">
                             <label for="course" class="form-label"><?= e(t('upload.course')) ?> <span class="text-danger">*</span></label>
-                            <select class="form-select" id="course" name="course_id" required>
+                            <select class="form-select" id="course" name="course_id" required data-course-select>
                                 <option value=""><?= e(t('upload.select_course')) ?></option>
                                 <?php foreach ($courses as $c): ?>
-                                    <option value="<?= (int)$c['id'] ?>" <?= (int)$old['course_id'] === (int)$c['id'] ? 'selected' : '' ?>>
+                                    <option value="<?= (int)$c['id'] ?>" <?= (int)$old['course_id'] === (int)$c['id'] ? 'selected' : '' ?>
+                                            data-tracks="<?= ea(implode(',', get_course_upload_tracks($user, $c))) ?>">
                                         <?= e($c['name']) ?><?= !empty($c['term_name']) ? ' — ' . e($c['term_name']) : '' ?>
                                     </option>
                                 <?php endforeach; ?>
@@ -209,6 +224,17 @@ require __DIR__ . '/../../src/layout/header.php';
                                 <?php foreach (['lecture', 'assignment', 'summary', 'exam', 'other'] as $type): ?>
                                     <option value="<?= e($type) ?>" <?= $old['type'] === $type ? 'selected' : '' ?>>
                                         <?= e(t("item.type.{$type}")) ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+
+                        <div class="col-12 col-md-6" id="itemTrackWrap" data-track-wrap>
+                            <label for="itemTrack" class="form-label"><?= e(t('upload.track')) ?> <span class="text-danger">*</span></label>
+                            <select class="form-select" id="itemTrack" name="track" required data-track-select>
+                                <?php foreach (item_tracks() as $track): ?>
+                                    <option value="<?= e($track) ?>" <?= $old['track'] === $track ? 'selected' : '' ?>>
+                                        <?= e(item_track_label($track)) ?>
                                     </option>
                                 <?php endforeach; ?>
                             </select>
@@ -271,5 +297,6 @@ require __DIR__ . '/../../src/layout/header.php';
 </div>
 
 <?php
-$extraJs = '<script src="' . e(asset_url('js/upload.js')) . '"></script>';
+$extraJs = '<script src="' . e(asset_url('js/course-form.js')) . '"></script>'
+         . '<script src="' . e(asset_url('js/upload.js')) . '"></script>';
 require __DIR__ . '/../../src/layout/footer.php';
